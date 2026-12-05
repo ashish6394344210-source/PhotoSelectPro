@@ -1,0 +1,281 @@
+{
+  "entities": {
+    "PhotographerProfile": {
+      "title": "PhotographerProfile",
+      "description": "Private photographer studio profile, branding, contact information, and workspace settings.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "photographerName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "studioName": { "type": "string", "minLength": 1, "maxLength": 140 },
+        "profilePictureUrl": { "type": "string", "maxLength": 1000 },
+        "studioLogoUrl": { "type": "string", "maxLength": 1000 },
+        "email": { "type": "string", "minLength": 3, "maxLength": 200 },
+        "phone": { "type": "string", "maxLength": 40 },
+        "whatsapp": { "type": "string", "maxLength": 40 },
+        "studioAddress": { "type": "string", "maxLength": 300 },
+        "website": { "type": "string", "maxLength": 300 },
+        "instagramUrl": { "type": "string", "maxLength": 300 },
+        "businessDescription": { "type": "string", "maxLength": 1200 },
+        "planTier": { "type": "string", "enum": ["starter", "professional", "studio"] },
+        "themePreference": { "type": "string", "enum": ["dark", "light"] },
+        "emailNotifications": { "type": "boolean" },
+        "onboardingCompleted": { "type": "boolean" },
+        "sessionEpoch": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "photographerName", "studioName", "email", "planTier", "onboardingCompleted", "createdAt", "updatedAt"]
+    },
+    "ClientRecord": {
+      "title": "ClientRecord",
+      "description": "Private photographer client directory entry containing contact details.",
+      "type": "object",
+      "properties": {
+        "photographerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "email": { "type": "string", "maxLength": 200 },
+        "phone": { "type": "string", "maxLength": 40 },
+        "whatsapp": { "type": "string", "maxLength": 40 },
+        "notes": { "type": "string", "maxLength": 1000 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["photographerId", "name", "createdAt", "updatedAt"]
+    },
+    "DriveConnection": {
+      "title": "DriveConnection",
+      "description": "Metadata about the photographer's Google Drive connection (never stores OAuth tokens).",
+      "type": "object",
+      "properties": {
+        "photographerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "gmailAccount": { "type": "string", "maxLength": 200 },
+        "displayName": { "type": "string", "maxLength": 120 },
+        "status": { "type": "string", "enum": ["connected", "disconnected"] },
+        "syncedFoldersCount": { "type": "number" },
+        "importedPhotosCount": { "type": "number" },
+        "lastSyncedAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["photographerId", "status", "updatedAt"]
+    },
+    "DriveFolderRecord": {
+      "title": "DriveFolderRecord",
+      "description": "Tracked Google Drive folder imported into a photographer project.",
+      "type": "object",
+      "properties": {
+        "photographerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "driveFolderId": { "type": "string", "minLength": 1, "maxLength": 200 },
+        "folderName": { "type": "string", "minLength": 1, "maxLength": 200 },
+        "projectId": { "type": "string", "maxLength": 128 },
+        "projectName": { "type": "string", "maxLength": 200 },
+        "photoCount": { "type": "number" },
+        "lastSyncedAt": { "type": "string", "format": "date-time" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["photographerId", "driveFolderId", "folderName", "photoCount", "createdAt", "updatedAt"]
+    },
+    "Project": {
+      "title": "Project",
+      "description": "Private photography project record managed exclusively by its photographer owner.",
+      "type": "object",
+      "properties": {
+        "photographerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "clientId": { "type": "string", "maxLength": 128 },
+        "clientName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "clientEmail": { "type": "string", "maxLength": 200 },
+        "clientPhone": { "type": "string", "maxLength": 40 },
+        "category": { "type": "string", "minLength": 1, "maxLength": 60 },
+        "eventDate": { "type": "string", "maxLength": 40 },
+        "description": { "type": "string", "maxLength": 1500 },
+        "welcomeMessage": { "type": "string", "maxLength": 800 },
+        "driveFolderIds": { "type": "array" },
+        "driveFolderNames": { "type": "array" },
+        "galleryToken": { "type": "string", "minLength": 16, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "coverImageUrl": { "type": "string", "maxLength": 1000 },
+        "totalPhotos": { "type": "number" },
+        "selectedCount": { "type": "number" },
+        "rejectedCount": { "type": "number" },
+        "pendingCount": { "type": "number" },
+        "selectionLimit": { "type": "number" },
+        "allowExtraSelections": { "type": "boolean" },
+        "selectionDeadline": { "type": "string", "maxLength": 40 },
+        "galleryExpiryDate": { "type": "string", "maxLength": 40 },
+        "passwordRequired": { "type": "boolean" },
+        "galleryEnabled": { "type": "boolean" },
+        "isLocked": { "type": "boolean" },
+        "status": { "type": "string", "enum": ["draft", "active", "submitted", "completed", "expired"] },
+        "submittedAt": { "type": "string", "maxLength": 64 },
+        "lastActivityAt": { "type": "string", "format": "date-time" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["photographerId", "name", "clientName", "category", "galleryToken", "totalPhotos", "selectedCount", "rejectedCount", "pendingCount", "selectionLimit", "galleryEnabled", "isLocked", "status", "createdAt", "updatedAt"]
+    },
+    "Gallery": {
+      "title": "Gallery",
+      "description": "Token-keyed client-facing gallery projection without private photographer or client PII.",
+      "type": "object",
+      "properties": {
+        "galleryToken": { "type": "string", "minLength": 16, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "projectId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "photographerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "studioName": { "type": "string", "minLength": 1, "maxLength": 140 },
+        "studioLogoUrl": { "type": "string", "maxLength": 1000 },
+        "studioWebsite": { "type": "string", "maxLength": 300 },
+        "studioInstagram": { "type": "string", "maxLength": 300 },
+        "projectName": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "clientName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "category": { "type": "string", "minLength": 1, "maxLength": 60 },
+        "eventDate": { "type": "string", "maxLength": 40 },
+        "welcomeMessage": { "type": "string", "maxLength": 800 },
+        "coverImageUrl": { "type": "string", "maxLength": 1000 },
+        "totalPhotos": { "type": "number" },
+        "selectedCount": { "type": "number" },
+        "rejectedCount": { "type": "number" },
+        "pendingCount": { "type": "number" },
+        "selectionLimit": { "type": "number" },
+        "allowExtraSelections": { "type": "boolean" },
+        "selectionDeadline": { "type": "string", "maxLength": 40 },
+        "galleryExpiryDate": { "type": "string", "maxLength": 40 },
+        "passwordRequired": { "type": "boolean" },
+        "passwordHash": { "type": "string", "maxLength": 128 },
+        "isEnabled": { "type": "boolean" },
+        "isLocked": { "type": "boolean" },
+        "status": { "type": "string", "enum": ["active", "submitted", "expired"] },
+        "submittedAt": { "type": "string", "maxLength": 64 },
+        "lastActivityAt": { "type": "string", "format": "date-time" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["galleryToken", "projectId", "photographerId", "studioName", "projectName", "clientName", "totalPhotos", "selectedCount", "rejectedCount", "pendingCount", "selectionLimit", "isEnabled", "isLocked", "status", "createdAt", "updatedAt"]
+    },
+    "GalleryPhoto": {
+      "title": "GalleryPhoto",
+      "description": "Individual photograph inside a client gallery subcollection with its current selection state.",
+      "type": "object",
+      "properties": {
+        "galleryToken": { "type": "string", "minLength": 16, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "projectId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "photographerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "driveFileId": { "type": "string", "maxLength": 200 },
+        "filename": { "type": "string", "minLength": 1, "maxLength": 260 },
+        "mimeType": { "type": "string", "maxLength": 100 },
+        "thumbnailUrl": { "type": "string", "minLength": 1, "maxLength": 1500 },
+        "previewUrl": { "type": "string", "minLength": 1, "maxLength": 1500 },
+        "fileSize": { "type": "number" },
+        "width": { "type": "number" },
+        "height": { "type": "number" },
+        "modifiedTime": { "type": "string", "maxLength": 64 },
+        "folderId": { "type": "string", "maxLength": 200 },
+        "folderName": { "type": "string", "maxLength": 200 },
+        "source": { "type": "string", "enum": ["google_drive", "sample"] },
+        "state": { "type": "string", "enum": ["pending", "selected", "rejected"] },
+        "sortOrder": { "type": "number" },
+        "stateUpdatedAt": { "type": "string", "format": "date-time" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["galleryToken", "projectId", "photographerId", "filename", "thumbnailUrl", "previewUrl", "source", "state", "sortOrder", "createdAt", "updatedAt"]
+    },
+    "SelectionSubmission": {
+      "title": "SelectionSubmission",
+      "description": "Immutable snapshot of a client's final submitted photo selections.",
+      "type": "object",
+      "properties": {
+        "galleryToken": { "type": "string", "minLength": 16, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "projectId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "photographerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "clientName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "totalPhotos": { "type": "number" },
+        "selectedCount": { "type": "number" },
+        "rejectedCount": { "type": "number" },
+        "pendingCount": { "type": "number" },
+        "selectedPhotoIds": { "type": "array" },
+        "selectedFilenames": { "type": "array" },
+        "selectedDriveFileIds": { "type": "array" },
+        "note": { "type": "string", "maxLength": 1000 },
+        "submittedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["galleryToken", "projectId", "photographerId", "clientName", "totalPhotos", "selectedCount", "rejectedCount", "pendingCount", "submittedAt"]
+    },
+    "ActivityLog": {
+      "title": "ActivityLog",
+      "description": "Append-only audit log of gallery and project events.",
+      "type": "object",
+      "properties": {
+        "galleryToken": { "type": "string", "minLength": 16, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "projectId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "photographerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "actor": { "type": "string", "enum": ["client", "photographer"] },
+        "type": { "type": "string", "enum": ["gallery_opened", "selection_started", "photo_selected", "photo_rejected", "photo_reset", "selection_completed", "selection_submitted", "selection_reopened", "drive_synced", "project_created"] },
+        "message": { "type": "string", "minLength": 1, "maxLength": 300 },
+        "photoFilename": { "type": "string", "maxLength": 260 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["galleryToken", "projectId", "photographerId", "actor", "type", "message", "createdAt"]
+    },
+    "Notification": {
+      "title": "Notification",
+      "description": "In-app notification delivered to the photographer.",
+      "type": "object",
+      "properties": {
+        "photographerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "projectId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "galleryToken": { "type": "string", "minLength": 16, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "projectName": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "clientName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "type": { "type": "string", "enum": ["gallery_opened", "selection_started", "photo_selected", "photo_rejected", "selection_completed", "selection_submitted", "expiry_reminder", "deadline_reminder"] },
+        "title": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "message": { "type": "string", "minLength": 1, "maxLength": 400 },
+        "isRead": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["photographerId", "projectId", "galleryToken", "projectName", "clientName", "type", "title", "message", "isRead", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/photographers/{uid}": {
+      "schema": { "$ref": "#/entities/PhotographerProfile" },
+      "description": "Private studio profile and settings owned strictly by the authenticated photographer."
+    },
+    "/clients/{clientId}": {
+      "schema": { "$ref": "#/entities/ClientRecord" },
+      "description": "Private client directory scoped to photographerId."
+    },
+    "/driveConnections/{uid}": {
+      "schema": { "$ref": "#/entities/DriveConnection" },
+      "description": "Google Drive sync metadata for a photographer (no OAuth tokens stored)."
+    },
+    "/driveFolders/{folderDocId}": {
+      "schema": { "$ref": "#/entities/DriveFolderRecord" },
+      "description": "Tracked Google Drive folders synced by a photographer."
+    },
+    "/projects/{projectId}": {
+      "schema": { "$ref": "#/entities/Project" },
+      "description": "Private photographer project records including client contact PII."
+    },
+    "/galleries/{galleryToken}": {
+      "schema": { "$ref": "#/entities/Gallery" },
+      "description": "Capability-token-addressed public client gallery projection (no list allowed)."
+    },
+    "/galleries/{galleryToken}/photos/{photoId}": {
+      "schema": { "$ref": "#/entities/GalleryPhoto" },
+      "description": "Photographs belonging to a client gallery with current selection status."
+    },
+    "/galleries/{galleryToken}/submissions/{submissionId}": {
+      "schema": { "$ref": "#/entities/SelectionSubmission" },
+      "description": "Immutable client final selection snapshots."
+    },
+    "/galleries/{galleryToken}/activities/{activityId}": {
+      "schema": { "$ref": "#/entities/ActivityLog" },
+      "description": "Append-only gallery activity events."
+    },
+    "/notifications/{notificationId}": {
+      "schema": { "$ref": "#/entities/Notification" },
+      "description": "Photographer notification feed."
+    }
+  }
+}

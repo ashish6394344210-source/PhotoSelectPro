@@ -1,0 +1,678 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global Safety Net: Default-deny everything not explicitly matched
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // -------------------------------------------------------------------------
+    // Primitive Helpers
+    // -------------------------------------------------------------------------
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerified() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isOwner(uid) {
+      return isSignedIn() && request.auth.uid == uid;
+    }
+
+    function isVerifiedOwner(uid) {
+      return isVerified() && request.auth.uid == uid;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidToken(token) {
+      return token is string && token.size() >= 16 && token.size() <= 128 && token.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isOptString(data, key, maxLen) {
+      return !(key in data) || (data[key] is string && data[key].size() <= maxLen);
+    }
+
+    function isReqString(data, key, minLen, maxLen) {
+      return (key in data) && data[key] is string && data[key].size() >= minLen && data[key].size() <= maxLen;
+    }
+
+    function isOptBool(data, key) {
+      return !(key in data) || data[key] is bool;
+    }
+
+    function isOptNumber(data, key, minVal, maxVal) {
+      return !(key in data) || (data[key] is number && data[key] >= minVal && data[key] <= maxVal);
+    }
+
+    function isBoundedStringList(data, key, maxItems) {
+      return !(key in data) || (
+        data[key] is list &&
+        data[key].size() <= maxItems &&
+        (data[key].size() == 0 || (data[key][0] is string && data[key][0].size() <= 300))
+      );
+    }
+
+    // -------------------------------------------------------------------------
+    // Validation Blueprints
+    // -------------------------------------------------------------------------
+    function isValidPhotographerProfile(data, uid) {
+      return data.keys().hasAll(['uid', 'photographerName', 'studioName', 'email', 'planTier', 'onboardingCompleted', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly([
+          'uid', 'photographerName', 'studioName', 'profilePictureUrl', 'studioLogoUrl',
+          'email', 'phone', 'whatsapp', 'studioAddress', 'website', 'instagramUrl',
+          'businessDescription', 'planTier', 'themePreference', 'emailNotifications',
+          'onboardingCompleted', 'sessionEpoch', 'createdAt', 'updatedAt'
+        ]) &&
+        data.uid == uid &&
+        isValidId(data.uid) &&
+        isReqString(data, 'photographerName', 1, 120) &&
+        isReqString(data, 'studioName', 1, 140) &&
+        isReqString(data, 'email', 3, 200) &&
+        isOptString(data, 'profilePictureUrl', 1000) &&
+        isOptString(data, 'studioLogoUrl', 1000) &&
+        isOptString(data, 'phone', 40) &&
+        isOptString(data, 'whatsapp', 40) &&
+        isOptString(data, 'studioAddress', 300) &&
+        isOptString(data, 'website', 300) &&
+        isOptString(data, 'instagramUrl', 300) &&
+        isOptString(data, 'businessDescription', 1200) &&
+        data.planTier in ['starter', 'professional', 'studio'] &&
+        (!('themePreference' in data) || data.themePreference in ['dark', 'light']) &&
+        isOptBool(data, 'emailNotifications') &&
+        data.onboardingCompleted is bool &&
+        isOptNumber(data, 'sessionEpoch', 0, 9999999999999) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidClientRecord(data) {
+      return data.keys().hasAll(['photographerId', 'name', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['photographerId', 'name', 'email', 'phone', 'whatsapp', 'notes', 'createdAt', 'updatedAt']) &&
+        isValidId(data.photographerId) &&
+        data.photographerId == request.auth.uid &&
+        isReqString(data, 'name', 1, 120) &&
+        isOptString(data, 'email', 200) &&
+        isOptString(data, 'phone', 40) &&
+        isOptString(data, 'whatsapp', 40) &&
+        isOptString(data, 'notes', 1000) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidDriveConnection(data, uid) {
+      return data.keys().hasAll(['photographerId', 'status', 'updatedAt']) &&
+        data.keys().hasOnly(['photographerId', 'gmailAccount', 'displayName', 'status', 'syncedFoldersCount', 'importedPhotosCount', 'lastSyncedAt', 'updatedAt']) &&
+        data.photographerId == uid &&
+        isValidId(data.photographerId) &&
+        isOptString(data, 'gmailAccount', 200) &&
+        isOptString(data, 'displayName', 120) &&
+        data.status in ['connected', 'disconnected'] &&
+        isOptNumber(data, 'syncedFoldersCount', 0, 10000) &&
+        isOptNumber(data, 'importedPhotosCount', 0, 1000000) &&
+        (!('lastSyncedAt' in data) || data.lastSyncedAt is timestamp) &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidDriveFolder(data) {
+      return data.keys().hasAll(['photographerId', 'driveFolderId', 'folderName', 'photoCount', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['photographerId', 'driveFolderId', 'folderName', 'projectId', 'projectName', 'photoCount', 'lastSyncedAt', 'createdAt', 'updatedAt']) &&
+        isValidId(data.photographerId) &&
+        data.photographerId == request.auth.uid &&
+        isReqString(data, 'driveFolderId', 1, 200) &&
+        isReqString(data, 'folderName', 1, 200) &&
+        isOptString(data, 'projectId', 128) &&
+        isOptString(data, 'projectName', 200) &&
+        data.photoCount is number && data.photoCount >= 0 && data.photoCount <= 100000 &&
+        (!('lastSyncedAt' in data) || data.lastSyncedAt is timestamp) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidProject(data) {
+      return data.keys().hasAll([
+          'photographerId', 'name', 'clientName', 'category', 'galleryToken',
+          'totalPhotos', 'selectedCount', 'rejectedCount', 'pendingCount',
+          'selectionLimit', 'galleryEnabled', 'isLocked', 'status', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'photographerId', 'name', 'clientId', 'clientName', 'clientEmail', 'clientPhone',
+          'category', 'eventDate', 'description', 'welcomeMessage',
+          'driveFolderIds', 'driveFolderNames', 'galleryToken', 'coverImageUrl',
+          'totalPhotos', 'selectedCount', 'rejectedCount', 'pendingCount',
+          'selectionLimit', 'allowExtraSelections', 'selectionDeadline', 'galleryExpiryDate',
+          'passwordRequired', 'galleryEnabled', 'isLocked', 'status',
+          'submittedAt', 'lastActivityAt', 'createdAt', 'updatedAt'
+        ]) &&
+        isValidId(data.photographerId) &&
+        data.photographerId == request.auth.uid &&
+        isReqString(data, 'name', 1, 160) &&
+        isOptString(data, 'clientId', 128) &&
+        isReqString(data, 'clientName', 1, 120) &&
+        isOptString(data, 'clientEmail', 200) &&
+        isOptString(data, 'clientPhone', 40) &&
+        isReqString(data, 'category', 1, 60) &&
+        isOptString(data, 'eventDate', 40) &&
+        isOptString(data, 'description', 1500) &&
+        isOptString(data, 'welcomeMessage', 800) &&
+        isBoundedStringList(data, 'driveFolderIds', 30) &&
+        isBoundedStringList(data, 'driveFolderNames', 30) &&
+        isValidToken(data.galleryToken) &&
+        isOptString(data, 'coverImageUrl', 1000) &&
+        data.totalPhotos is number && data.totalPhotos >= 0 && data.totalPhotos <= 100000 &&
+        data.selectedCount is number && data.selectedCount >= 0 && data.selectedCount <= 100000 &&
+        data.rejectedCount is number && data.rejectedCount >= 0 && data.rejectedCount <= 100000 &&
+        data.pendingCount is number && data.pendingCount >= 0 && data.pendingCount <= 100000 &&
+        data.selectionLimit is number && data.selectionLimit >= 1 && data.selectionLimit <= 100000 &&
+        isOptBool(data, 'allowExtraSelections') &&
+        isOptString(data, 'selectionDeadline', 40) &&
+        isOptString(data, 'galleryExpiryDate', 40) &&
+        isOptBool(data, 'passwordRequired') &&
+        data.galleryEnabled is bool &&
+        data.isLocked is bool &&
+        data.status in ['draft', 'active', 'submitted', 'completed', 'expired'] &&
+        isOptString(data, 'submittedAt', 64) &&
+        (!('lastActivityAt' in data) || data.lastActivityAt is timestamp) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidGallery(data, token) {
+      return data.keys().hasAll([
+          'galleryToken', 'projectId', 'photographerId', 'studioName', 'projectName',
+          'clientName', 'totalPhotos', 'selectedCount', 'rejectedCount', 'pendingCount',
+          'selectionLimit', 'isEnabled', 'isLocked', 'status', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'galleryToken', 'projectId', 'photographerId', 'studioName', 'studioLogoUrl',
+          'studioWebsite', 'studioInstagram', 'projectName', 'clientName', 'category',
+          'eventDate', 'welcomeMessage', 'coverImageUrl', 'totalPhotos', 'selectedCount',
+          'rejectedCount', 'pendingCount', 'selectionLimit', 'allowExtraSelections',
+          'selectionDeadline', 'galleryExpiryDate', 'passwordRequired', 'passwordHash',
+          'isEnabled', 'isLocked', 'status', 'submittedAt', 'lastActivityAt',
+          'createdAt', 'updatedAt'
+        ]) &&
+        data.galleryToken == token &&
+        isValidToken(data.galleryToken) &&
+        isValidId(data.projectId) &&
+        isValidId(data.photographerId) &&
+        isReqString(data, 'studioName', 1, 140) &&
+        isOptString(data, 'studioLogoUrl', 1000) &&
+        isOptString(data, 'studioWebsite', 300) &&
+        isOptString(data, 'studioInstagram', 300) &&
+        isReqString(data, 'projectName', 1, 160) &&
+        isReqString(data, 'clientName', 1, 120) &&
+        isOptString(data, 'category', 60) &&
+        isOptString(data, 'eventDate', 40) &&
+        isOptString(data, 'welcomeMessage', 800) &&
+        isOptString(data, 'coverImageUrl', 1000) &&
+        data.totalPhotos is number && data.totalPhotos >= 0 && data.totalPhotos <= 100000 &&
+        data.selectedCount is number && data.selectedCount >= 0 && data.selectedCount <= 100000 &&
+        data.rejectedCount is number && data.rejectedCount >= 0 && data.rejectedCount <= 100000 &&
+        data.pendingCount is number && data.pendingCount >= 0 && data.pendingCount <= 100000 &&
+        data.selectionLimit is number && data.selectionLimit >= 1 && data.selectionLimit <= 100000 &&
+        isOptBool(data, 'allowExtraSelections') &&
+        isOptString(data, 'selectionDeadline', 40) &&
+        isOptString(data, 'galleryExpiryDate', 40) &&
+        isOptBool(data, 'passwordRequired') &&
+        isOptString(data, 'passwordHash', 128) &&
+        data.isEnabled is bool &&
+        data.isLocked is bool &&
+        data.status in ['active', 'submitted', 'expired'] &&
+        isOptString(data, 'submittedAt', 64) &&
+        (!('lastActivityAt' in data) || data.lastActivityAt is timestamp) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidGalleryPhoto(data, token) {
+      return data.keys().hasAll([
+          'galleryToken', 'projectId', 'photographerId', 'filename',
+          'thumbnailUrl', 'previewUrl', 'source', 'state', 'sortOrder', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'galleryToken', 'projectId', 'photographerId', 'driveFileId', 'filename',
+          'mimeType', 'thumbnailUrl', 'previewUrl', 'fileSize', 'width', 'height',
+          'modifiedTime', 'folderId', 'folderName', 'source', 'state', 'sortOrder',
+          'stateUpdatedAt', 'createdAt', 'updatedAt'
+        ]) &&
+        data.galleryToken == token &&
+        isValidToken(data.galleryToken) &&
+        isValidId(data.projectId) &&
+        isValidId(data.photographerId) &&
+        isOptString(data, 'driveFileId', 200) &&
+        isReqString(data, 'filename', 1, 260) &&
+        isOptString(data, 'mimeType', 100) &&
+        isReqString(data, 'thumbnailUrl', 1, 1500) &&
+        isReqString(data, 'previewUrl', 1, 1500) &&
+        isOptNumber(data, 'fileSize', 0, 500000000) &&
+        isOptNumber(data, 'width', 0, 50000) &&
+        isOptNumber(data, 'height', 0, 50000) &&
+        isOptString(data, 'modifiedTime', 64) &&
+        isOptString(data, 'folderId', 200) &&
+        isOptString(data, 'folderName', 200) &&
+        data.source in ['google_drive', 'sample'] &&
+        data.state in ['pending', 'selected', 'rejected'] &&
+        data.sortOrder is number && data.sortOrder >= 0 && data.sortOrder <= 1000000 &&
+        (!('stateUpdatedAt' in data) || data.stateUpdatedAt is timestamp) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidSubmission(data, token) {
+      return data.keys().hasAll([
+          'galleryToken', 'projectId', 'photographerId', 'clientName',
+          'totalPhotos', 'selectedCount', 'rejectedCount', 'pendingCount', 'submittedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'galleryToken', 'projectId', 'photographerId', 'clientName',
+          'totalPhotos', 'selectedCount', 'rejectedCount', 'pendingCount',
+          'selectedPhotoIds', 'selectedFilenames', 'selectedDriveFileIds',
+          'note', 'submittedAt'
+        ]) &&
+        data.galleryToken == token &&
+        isValidToken(data.galleryToken) &&
+        isValidId(data.projectId) &&
+        isValidId(data.photographerId) &&
+        isReqString(data, 'clientName', 1, 120) &&
+        data.totalPhotos is number && data.totalPhotos >= 0 && data.totalPhotos <= 100000 &&
+        data.selectedCount is number && data.selectedCount >= 0 && data.selectedCount <= 100000 &&
+        data.rejectedCount is number && data.rejectedCount >= 0 && data.rejectedCount <= 100000 &&
+        data.pendingCount is number && data.pendingCount >= 0 && data.pendingCount <= 100000 &&
+        isBoundedStringList(data, 'selectedPhotoIds', 500) &&
+        isBoundedStringList(data, 'selectedFilenames', 500) &&
+        isBoundedStringList(data, 'selectedDriveFileIds', 500) &&
+        isOptString(data, 'note', 1000) &&
+        data.submittedAt is timestamp;
+    }
+
+    function isValidActivity(data, token) {
+      return data.keys().hasAll(['galleryToken', 'projectId', 'photographerId', 'actor', 'type', 'message', 'createdAt']) &&
+        data.keys().hasOnly(['galleryToken', 'projectId', 'photographerId', 'actor', 'type', 'message', 'photoFilename', 'createdAt']) &&
+        data.galleryToken == token &&
+        isValidToken(data.galleryToken) &&
+        isValidId(data.projectId) &&
+        isValidId(data.photographerId) &&
+        data.actor in ['client', 'photographer'] &&
+        data.type in [
+          'gallery_opened', 'selection_started', 'photo_selected', 'photo_rejected',
+          'photo_reset', 'selection_completed', 'selection_submitted',
+          'selection_reopened', 'drive_synced', 'project_created'
+        ] &&
+        isReqString(data, 'message', 1, 300) &&
+        isOptString(data, 'photoFilename', 260) &&
+        data.createdAt is timestamp;
+    }
+
+    function isValidNotification(data) {
+      return data.keys().hasAll([
+          'photographerId', 'projectId', 'galleryToken', 'projectName',
+          'clientName', 'type', 'title', 'message', 'isRead', 'createdAt'
+        ]) &&
+        data.keys().hasOnly([
+          'photographerId', 'projectId', 'galleryToken', 'projectName',
+          'clientName', 'type', 'title', 'message', 'isRead', 'createdAt'
+        ]) &&
+        isValidId(data.photographerId) &&
+        isValidId(data.projectId) &&
+        isValidToken(data.galleryToken) &&
+        isReqString(data, 'projectName', 1, 160) &&
+        isReqString(data, 'clientName', 1, 120) &&
+        data.type in [
+          'gallery_opened', 'selection_started', 'photo_selected', 'photo_rejected',
+          'selection_completed', 'selection_submitted', 'expiry_reminder', 'deadline_reminder'
+        ] &&
+        isReqString(data, 'title', 1, 160) &&
+        isReqString(data, 'message', 1, 400) &&
+        data.isRead is bool &&
+        data.createdAt is timestamp;
+    }
+
+    // -------------------------------------------------------------------------
+    // 1. Photographers (Private PII Profile)
+    // -------------------------------------------------------------------------
+    match /photographers/{uid} {
+      allow get: if isValidId(uid) && isOwner(uid);
+      allow list: if false;
+      allow create: if isValidId(uid) && isVerifiedOwner(uid) &&
+        isValidPhotographerProfile(incoming(), uid) &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isValidId(uid) && isVerifiedOwner(uid) &&
+        isValidPhotographerProfile(incoming(), uid) &&
+        incoming().uid == existing().uid &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'photographerName', 'studioName', 'profilePictureUrl', 'studioLogoUrl',
+          'email', 'phone', 'whatsapp', 'studioAddress', 'website', 'instagramUrl',
+          'businessDescription', 'planTier', 'themePreference', 'emailNotifications',
+          'onboardingCompleted', 'sessionEpoch', 'updatedAt'
+        ]);
+      allow delete: if false;
+    }
+
+    // -------------------------------------------------------------------------
+    // 2. Clients Directory (Private PII)
+    // -------------------------------------------------------------------------
+    match /clients/{clientId} {
+      allow get: if isValidId(clientId) && isSignedIn() && existing().photographerId == request.auth.uid;
+      allow list: if isSignedIn() && existing().photographerId == request.auth.uid;
+      allow create: if isValidId(clientId) && isVerified() &&
+        isValidClientRecord(incoming()) &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isValidId(clientId) && isVerified() &&
+        isValidClientRecord(incoming()) &&
+        existing().photographerId == request.auth.uid &&
+        incoming().photographerId == existing().photographerId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'name', 'email', 'phone', 'whatsapp', 'notes', 'updatedAt'
+        ]);
+      allow delete: if isValidId(clientId) && isVerified() && existing().photographerId == request.auth.uid;
+    }
+
+    // -------------------------------------------------------------------------
+    // 3. Google Drive Connections & Synced Folders (Private)
+    // -------------------------------------------------------------------------
+    match /driveConnections/{uid} {
+      allow get: if isValidId(uid) && isOwner(uid);
+      allow list: if false;
+      allow create: if isValidId(uid) && isVerifiedOwner(uid) &&
+        isValidDriveConnection(incoming(), uid) &&
+        incoming().updatedAt == request.time;
+      allow update: if isValidId(uid) && isVerifiedOwner(uid) &&
+        isValidDriveConnection(incoming(), uid) &&
+        incoming().photographerId == existing().photographerId &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'gmailAccount', 'displayName', 'status', 'syncedFoldersCount',
+          'importedPhotosCount', 'lastSyncedAt', 'updatedAt'
+        ]);
+      allow delete: if isValidId(uid) && isVerifiedOwner(uid);
+    }
+
+    match /driveFolders/{folderDocId} {
+      allow get: if isValidId(folderDocId) && isSignedIn() && existing().photographerId == request.auth.uid;
+      allow list: if isSignedIn() && existing().photographerId == request.auth.uid;
+      allow create: if isValidId(folderDocId) && isVerified() &&
+        isValidDriveFolder(incoming()) &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isValidId(folderDocId) && isVerified() &&
+        isValidDriveFolder(incoming()) &&
+        existing().photographerId == request.auth.uid &&
+        incoming().photographerId == existing().photographerId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'folderName', 'projectId', 'projectName', 'photoCount', 'lastSyncedAt', 'updatedAt'
+        ]);
+      allow delete: if isValidId(folderDocId) && isVerified() && existing().photographerId == request.auth.uid;
+    }
+
+    // -------------------------------------------------------------------------
+    // 4. Projects (Private Photographer Records + Client Contact PII)
+    // -------------------------------------------------------------------------
+    match /projects/{projectId} {
+      allow get: if isValidId(projectId) && isSignedIn() && existing().photographerId == request.auth.uid;
+      allow list: if isSignedIn() && existing().photographerId == request.auth.uid;
+      allow create: if isValidId(projectId) && isVerified() &&
+        isValidProject(incoming()) &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isValidId(projectId) && isVerified() &&
+        isValidProject(incoming()) &&
+        existing().photographerId == request.auth.uid &&
+        incoming().photographerId == existing().photographerId &&
+        incoming().galleryToken == existing().galleryToken &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'name', 'clientId', 'clientName', 'clientEmail', 'clientPhone',
+          'category', 'eventDate', 'description', 'welcomeMessage',
+          'driveFolderIds', 'driveFolderNames', 'coverImageUrl',
+          'totalPhotos', 'selectedCount', 'rejectedCount', 'pendingCount',
+          'selectionLimit', 'allowExtraSelections', 'selectionDeadline',
+          'galleryExpiryDate', 'passwordRequired', 'galleryEnabled',
+          'isLocked', 'status', 'submittedAt', 'lastActivityAt', 'updatedAt'
+        ]);
+      allow delete: if isValidId(projectId) && isVerified() && existing().photographerId == request.auth.uid;
+    }
+
+    // -------------------------------------------------------------------------
+    // 5. Public Token-Addressed Galleries (NO LIST! Capability-Token Access)
+    // -------------------------------------------------------------------------
+    match /galleries/{galleryToken} {
+      allow get: if isValidToken(galleryToken);
+      allow list: if false;
+
+      allow create: if isValidToken(galleryToken) && isVerified() &&
+        isValidGallery(incoming(), galleryToken) &&
+        incoming().photographerId == request.auth.uid &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+
+      allow update: if isValidToken(galleryToken) &&
+        isValidGallery(incoming(), galleryToken) &&
+        incoming().galleryToken == existing().galleryToken &&
+        incoming().projectId == existing().projectId &&
+        incoming().photographerId == existing().photographerId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time && (
+          // Tier 1: Photographer Owner Management
+          (
+            isVerifiedOwner(existing().photographerId) &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'studioName', 'studioLogoUrl', 'studioWebsite', 'studioInstagram',
+              'projectName', 'clientName', 'category', 'eventDate', 'welcomeMessage',
+              'coverImageUrl', 'totalPhotos', 'selectedCount', 'rejectedCount',
+              'pendingCount', 'selectionLimit', 'allowExtraSelections',
+              'selectionDeadline', 'galleryExpiryDate', 'passwordRequired',
+              'passwordHash', 'isEnabled', 'isLocked', 'status', 'submittedAt',
+              'lastActivityAt', 'updatedAt'
+            ])
+          ) ||
+          // Tier 2A: Client Updating Live Selection Counters
+          (
+            existing().isEnabled == true &&
+            existing().isLocked == false &&
+            existing().status == 'active' &&
+            incoming().status == 'active' &&
+            incoming().isLocked == false &&
+            (
+              existing().allowExtraSelections == true ||
+              incoming().selectedCount <= existing().selectionLimit
+            ) &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'selectedCount', 'rejectedCount', 'pendingCount', 'lastActivityAt', 'updatedAt'
+            ])
+          ) ||
+          // Tier 2B: Client Final Submission (Locks Gallery Atomically)
+          (
+            existing().isEnabled == true &&
+            existing().isLocked == false &&
+            existing().status == 'active' &&
+            incoming().status == 'submitted' &&
+            incoming().isLocked == true &&
+            (
+              existing().allowExtraSelections == true ||
+              incoming().selectedCount <= existing().selectionLimit
+            ) &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'selectedCount', 'rejectedCount', 'pendingCount',
+              'status', 'isLocked', 'submittedAt', 'lastActivityAt', 'updatedAt'
+            ])
+          )
+        );
+
+      allow delete: if isValidToken(galleryToken) && isVerifiedOwner(existing().photographerId);
+
+      // -----------------------------------------------------------------------
+      // 5a. Gallery Photos Subcollection (Master Gate via Parent Gallery)
+      // -----------------------------------------------------------------------
+      match /photos/{photoId} {
+        function parentGallery() {
+          return get(/databases/$(database)/documents/galleries/$(galleryToken)).data;
+        }
+
+        function parentGalleryExists() {
+          return exists(/databases/$(database)/documents/galleries/$(galleryToken));
+        }
+
+        allow get: if isValidToken(galleryToken) && isValidId(photoId) && parentGalleryExists() && (
+          isOwner(parentGallery().photographerId) || parentGallery().isEnabled == true
+        );
+
+        allow list: if isValidToken(galleryToken) && parentGalleryExists() && (
+          isOwner(parentGallery().photographerId) || parentGallery().isEnabled == true
+        );
+
+        allow create: if isValidToken(galleryToken) && isValidId(photoId) && isVerified() &&
+          isValidGalleryPhoto(incoming(), galleryToken) &&
+          incoming().photographerId == request.auth.uid &&
+          incoming().createdAt == request.time &&
+          incoming().updatedAt == request.time &&
+          parentGalleryExists() &&
+          parentGallery().photographerId == request.auth.uid;
+
+        allow update: if isValidToken(galleryToken) && isValidId(photoId) &&
+          isValidGalleryPhoto(incoming(), galleryToken) &&
+          incoming().galleryToken == existing().galleryToken &&
+          incoming().projectId == existing().projectId &&
+          incoming().photographerId == existing().photographerId &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().updatedAt == request.time &&
+          parentGalleryExists() && (
+            // Tier 1: Photographer Owner Override / Metadata Sync
+            (
+              isVerifiedOwner(parentGallery().photographerId) &&
+              incoming().diff(existing()).affectedKeys().hasOnly([
+                'filename', 'thumbnailUrl', 'previewUrl', 'fileSize', 'width', 'height',
+                'modifiedTime', 'folderId', 'folderName', 'state', 'sortOrder',
+                'stateUpdatedAt', 'updatedAt'
+              ])
+            ) ||
+            // Tier 2: Client Selection Toggle
+            (
+              parentGallery().isEnabled == true &&
+              parentGallery().isLocked == false &&
+              parentGallery().status == 'active' &&
+              incoming().diff(existing()).affectedKeys().hasOnly([
+                'state', 'stateUpdatedAt', 'updatedAt'
+              ])
+            )
+          );
+
+        allow delete: if isValidToken(galleryToken) && isValidId(photoId) &&
+          isVerified() && parentGalleryExists() &&
+          parentGallery().photographerId == request.auth.uid;
+      }
+
+      // -----------------------------------------------------------------------
+      // 5b. Immutable Selection Submission Snapshots
+      // -----------------------------------------------------------------------
+      match /submissions/{submissionId} {
+        function parentGallery() {
+          return get(/databases/$(database)/documents/galleries/$(galleryToken)).data;
+        }
+
+        function parentGalleryExists() {
+          return exists(/databases/$(database)/documents/galleries/$(galleryToken));
+        }
+
+        allow get: if isValidToken(galleryToken) && isValidId(submissionId) && parentGalleryExists() && (
+          isOwner(parentGallery().photographerId) || parentGallery().isEnabled == true
+        );
+
+        allow list: if isValidToken(galleryToken) && parentGalleryExists() && (
+          isOwner(parentGallery().photographerId) || parentGallery().isEnabled == true
+        );
+
+        allow create: if isValidToken(galleryToken) && isValidId(submissionId) &&
+          isValidSubmission(incoming(), galleryToken) &&
+          incoming().submittedAt == request.time &&
+          parentGalleryExists() &&
+          incoming().photographerId == parentGallery().photographerId &&
+          incoming().projectId == parentGallery().projectId &&
+          parentGallery().isEnabled == true &&
+          parentGallery().isLocked == false;
+
+        allow update, delete: if false;
+      }
+
+      // -----------------------------------------------------------------------
+      // 5c. Append-Only Gallery Activity Log
+      // -----------------------------------------------------------------------
+      match /activities/{activityId} {
+        function parentGallery() {
+          return get(/databases/$(database)/documents/galleries/$(galleryToken)).data;
+        }
+
+        function parentGalleryExists() {
+          return exists(/databases/$(database)/documents/galleries/$(galleryToken));
+        }
+
+        allow get: if isValidToken(galleryToken) && isValidId(activityId) &&
+          parentGalleryExists() && isOwner(parentGallery().photographerId);
+
+        allow list: if isValidToken(galleryToken) &&
+          parentGalleryExists() && isOwner(parentGallery().photographerId);
+
+        allow create: if isValidToken(galleryToken) && isValidId(activityId) &&
+          isValidActivity(incoming(), galleryToken) &&
+          incoming().createdAt == request.time &&
+          parentGalleryExists() &&
+          incoming().photographerId == parentGallery().photographerId &&
+          incoming().projectId == parentGallery().projectId && (
+            (isVerifiedOwner(parentGallery().photographerId) && incoming().actor == 'photographer') ||
+            (parentGallery().isEnabled == true && incoming().actor == 'client')
+          );
+
+        allow update, delete: if false;
+      }
+    }
+
+    // -------------------------------------------------------------------------
+    // 6. Photographer Notifications
+    // -------------------------------------------------------------------------
+    match /notifications/{notificationId} {
+      allow get: if isValidId(notificationId) && isSignedIn() && existing().photographerId == request.auth.uid;
+      allow list: if isSignedIn() && existing().photographerId == request.auth.uid;
+
+      allow create: if isValidId(notificationId) &&
+        isValidNotification(incoming()) &&
+        incoming().isRead == false &&
+        incoming().createdAt == request.time &&
+        exists(/databases/$(database)/documents/galleries/$(incoming().galleryToken)) &&
+        get(/databases/$(database)/documents/galleries/$(incoming().galleryToken)).data.photographerId == incoming().photographerId &&
+        get(/databases/$(database)/documents/galleries/$(incoming().galleryToken)).data.projectId == incoming().projectId &&
+        get(/databases/$(database)/documents/galleries/$(incoming().galleryToken)).data.isEnabled == true;
+
+      allow update: if isValidId(notificationId) && isVerified() &&
+        isValidNotification(incoming()) &&
+        existing().photographerId == request.auth.uid &&
+        incoming().photographerId == existing().photographerId &&
+        incoming().projectId == existing().projectId &&
+        incoming().galleryToken == existing().galleryToken &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['isRead']);
+
+      allow delete: if isValidId(notificationId) && isVerified() && existing().photographerId == request.auth.uid;
+    }
+  }
+}
